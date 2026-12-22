@@ -1,0 +1,67 @@
+rest:
+  - resource: !secret battery_metrics_url
+    scan_interval: 60
+    timeout: 10
+    sensor:
+      - name: Device Battery Percent
+        unique_id: device_battery_percent
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        value_template: "{{ value_json.batteryPercent | default('unknown') }}"
+      - name: Device Power State
+        unique_id: device_power_state
+        value_template: "{{ value_json.powerState | default('unknown') }}"
+
+automation:
+  - id: device_battery_charge_on_low
+    alias: Turn charger on when battery is low
+    mode: single
+    initial_state: false
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.device_battery_percent
+        below: 30
+        for: "00:02:00"
+      - platform: homeassistant
+        event: start
+      - platform: time_pattern
+        minutes: "/10"
+    condition:
+      - condition: template
+        value_template: >-
+          {% set battery = states('sensor.device_battery_percent') %}
+          {{ is_number(battery) and 0 <= (battery | float(0)) <= 30 }}
+      - condition: state
+        entity_id: switch.device_charger
+        state: "off"
+    action:
+      - service: switch.turn_on
+        target:
+          entity_id: switch.device_charger
+
+  - id: device_battery_charge_off_high
+    alias: Turn charger off when battery is high
+    mode: single
+    initial_state: false
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.device_battery_percent
+        above: 70
+        for: "00:02:00"
+      - platform: homeassistant
+        event: start
+      - platform: time_pattern
+        minutes: "/10"
+    condition:
+      - condition: template
+        value_template: >-
+          {% set battery = states('sensor.device_battery_percent') %}
+          {{ is_number(battery) and 70 <= (battery | float(0)) <= 100 }}
+      - condition: state
+        entity_id: switch.device_charger
+        state: "on"
+    action:
+      - service: switch.turn_off
+        target:
+          entity_id: switch.device_charger
